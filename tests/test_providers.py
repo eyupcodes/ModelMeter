@@ -349,3 +349,54 @@ def test_non_json_reply_raises_clear_error(monkeypatch) -> None:
     monkeypatch.setattr(httpx.Client, "post", mock_post)
     with pytest.raises(ValueError, match="returned a non-JSON reply"):
         OpenAICompatibleProvider(cfg).execute("hi")
+
+
+def _error_reply(monkeypatch, status, **kwargs):
+    def mock_post(self, url, **_):
+        return httpx.Response(
+            status_code=status, request=httpx.Request("POST", url), **kwargs
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", mock_post)
+    cfg = ProviderConfig(name="acme", base_url="https://example.com/v1", model="m")
+    return OpenAICompatibleProvider(cfg)
+
+
+@pytest.mark.parametrize(
+    ("status", "kwargs", "expected"),
+    [
+        (
+            401,
+            {"json": {"error": {"message": "Incorrect API key provided"}}},
+            "Provider 'acme' returned HTTP 401: Incorrect API key provided",
+        ),
+        (
+            404,
+            {"json": {"error": "model not found"}},
+            "Provider 'acme' returned HTTP 404: model not found",
+        ),
+        (
+            502,
+            {"text": "  Bad\n  gateway  "},
+            "Provider 'acme' returned HTTP 502: Bad gateway",
+        ),
+        (500, {}, "Provider 'acme' returned HTTP 500"),
+    ],
+)
+def test_http_error_reports_the_server_message(monkeypatch, status, kwargs, expected):
+    adapter = _error_reply(monkeypatch, status, **kwargs)
+
+    with pytest.raises(httpx.HTTPStatusError) as exc:
+        adapter.execute("hello")
+
+    assert str(exc.value) == expected
+    assert exc.value.response.status_code == status
+
+
+def test_http_error_detail_is_truncated(monkeypatch):
+    adapter = _error_reply(monkeypatch, 500, text="<html>" + "x" * 5000)
+
+    with pytest.raises(httpx.HTTPStatusError) as exc:
+        adapter.execute("hello")
+
+    assert len(str(exc.value)) < 260

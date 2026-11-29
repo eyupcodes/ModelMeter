@@ -19,6 +19,8 @@ from pydantic import BaseModel
 
 from modelmeter.config import ProviderConfig
 
+_ERROR_DETAIL_CHARS = 200
+
 
 class ProviderResponse(BaseModel):
     """Raw response returned by a provider adapter."""
@@ -67,6 +69,29 @@ def _completion_text(data: object, provider_name: str) -> str:
     raise ValueError(
         f"Provider {provider_name!r} returned unsupported message content "
         f"of type {type(content).__name__}"
+    )
+
+
+def _http_error(resp: httpx.Response, provider_name: str) -> httpx.HTTPStatusError:
+    """An ``HTTPStatusError`` that carries the server's own explanation."""
+    detail = ""
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, dict) and error.get("message"):
+        detail = str(error["message"])
+    elif isinstance(error, str) and error:
+        detail = error
+    else:
+        detail = resp.text.strip()
+    detail = " ".join(detail.split())[:_ERROR_DETAIL_CHARS]
+    message = f"Provider {provider_name!r} returned HTTP {resp.status_code}"
+    return httpx.HTTPStatusError(
+        f"{message}: {detail}" if detail else message,
+        request=resp.request,
+        response=resp,
     )
 
 
@@ -127,7 +152,8 @@ class OpenAICompatibleProvider(BaseProvider):
                     # rejected attempt or the cooldown before it.
                     start_time = time.perf_counter()
                     resp = client.post(url, json=payload, headers=headers)
-            resp.raise_for_status()
+            if resp.is_error:
+                raise _http_error(resp, self.config.name)
             try:
                 data = resp.json()
             except ValueError:
