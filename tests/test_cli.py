@@ -157,7 +157,7 @@ def test_run_shows_why_calls_failed(tmp_path, monkeypatch) -> None:
     assert "Missing environment variable 'K' [for p1]" in result.output
 
 
-def _patch_provider(monkeypatch, fail: bool) -> None:
+def _patch_provider(monkeypatch, fail: bool, latency_ms: float = 1.0) -> None:
     import modelmeter.runner as runner_mod
     from modelmeter.providers import BaseProvider, ProviderResponse
 
@@ -166,7 +166,7 @@ def _patch_provider(monkeypatch, fail: bool) -> None:
             if fail:
                 raise ValueError("boom")
             return ProviderResponse(
-                text="4", input_tokens=1, output_tokens=1, latency_ms=1.0
+                text="4", input_tokens=1, output_tokens=1, latency_ms=latency_ms
             )
 
     monkeypatch.setattr(runner_mod, "get_provider_adapter", lambda cfg: Provider(cfg))
@@ -254,6 +254,46 @@ def test_run_rejects_out_of_range_min_quality(tmp_path) -> None:
     cfg = _write_config(tmp_path)
 
     result = runner.invoke(app, ["run", "--config", str(cfg), "--min-quality", "1.5"])
+
+    assert result.exit_code == 2
+
+
+def test_run_max_p95_latency_fails_when_provider_is_slow(tmp_path, monkeypatch) -> None:
+    _patch_provider(monkeypatch, fail=False, latency_ms=250.0)
+    (tmp_path / "tasks.jsonl").write_text(
+        '{"id": "t1", "prompt": "2+2?"}\n', encoding="utf-8"
+    )
+    cfg = _write_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-p95-latency-ms", "100"]
+    )
+
+    assert result.exit_code == 1
+    assert "--max-p95-latency-ms" in result.output
+    assert "p1 (250 ms)" in result.output
+
+
+def test_run_max_p95_latency_passes_at_limit(tmp_path, monkeypatch) -> None:
+    _patch_provider(monkeypatch, fail=False, latency_ms=250.0)
+    (tmp_path / "tasks.jsonl").write_text(
+        '{"id": "t1", "prompt": "2+2?"}\n', encoding="utf-8"
+    )
+    cfg = _write_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-p95-latency-ms", "250"]
+    )
+
+    assert result.exit_code == 0
+
+
+def test_run_rejects_non_positive_max_p95_latency(tmp_path) -> None:
+    cfg = _write_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-p95-latency-ms", "0"]
+    )
 
     assert result.exit_code == 2
 

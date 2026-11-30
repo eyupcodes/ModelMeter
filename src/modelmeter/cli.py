@@ -227,8 +227,20 @@ def run(
             help="Exit 1 if any provider's average quality is below this value (0..1).",
         ),
     ] = None,
+    max_p95_latency_ms: Annotated[
+        float | None,
+        typer.Option(
+            "--max-p95-latency-ms",
+            help="Exit 1 if any provider's p95 latency in ms is above this value (> 0).",
+        ),
+    ] = None,
 ) -> None:
     """Execute a benchmark across all configured providers and show leaderboard."""
+    if max_p95_latency_ms is not None and not max_p95_latency_ms > 0:
+        raise typer.BadParameter(
+            "must be a number greater than 0", param_hint="--max-p95-latency-ms"
+        )
+
     if not config.is_file():
         typer.secho(f"error: config file not found: {config}", fg=typer.colors.RED)
         raise typer.Exit(code=1)
@@ -294,6 +306,19 @@ def run(
             )
             typer.secho(
                 f"error: average quality below --min-quality {min_quality:g}: {names}",
+                fg=typer.colors.RED,
+            )
+            raise typer.Exit(code=1)
+
+    if max_p95_latency_ms is not None:
+        slow = [s for s in summaries if s.p95_latency_ms > max_p95_latency_ms]
+        if slow:
+            names = ", ".join(
+                f"{s.provider_name} ({s.p95_latency_ms:g} ms)" for s in slow
+            )
+            typer.secho(
+                f"error: p95 latency above --max-p95-latency-ms "
+                f"{max_p95_latency_ms:g}: {names}",
                 fg=typer.colors.RED,
             )
             raise typer.Exit(code=1)
