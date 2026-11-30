@@ -153,6 +153,7 @@ HTTP 429 (rate limit) responses are retried once. ModelMeter waits for `Retry-Af
 | `modelmeter run --config <file> --markdown <out.md>` | Export the leaderboard as a Markdown table (PR comments, READMEs, CI summaries) |
 | `modelmeter run --config <file> --max-failure-rate <0..1>` | Exit 1 if any provider's failure rate is above the value (e.g. `0` fails on any failed call) |
 | `modelmeter run --config <file> --min-quality <0..1>` | Exit 1 if any provider's average quality is below the value (e.g. `0.8`), after the leaderboard and exports are written |
+| `modelmeter run --config <file> --max-p95-latency-ms <ms>` | Exit 1 if any provider's p95 latency (successful calls) is above the value in milliseconds (must be > 0) |
 
 ---
 

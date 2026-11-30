@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `modelmeter run --max-p95-latency-ms <ms>` exits 1 and names every provider whose p95 latency (over successful calls) is above the limit, so CI can gate on latency as well as on `--max-failure-rate` and `--min-quality` (#67).
 - `modelmeter run` shows a live per-provider progress bar on stderr while it calls the providers; it is disabled when stderr is not a terminal, so CI logs, stdout and exports are unchanged (#57).
 - `modelmeter run --min-quality <0..1>` exits 1 and names every provider whose average quality is below the threshold, so CI can gate on answer quality as well as on `--max-failure-rate` (#55).
 - `modelmeter check` and `modelmeter run` warn on stderr when a provider's `api_key_env` variable is unset or empty, instead of letting every call of that provider fail silently into the failure table; exit codes are unchanged (#47).
