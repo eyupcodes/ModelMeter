@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 from typer.testing import CliRunner
 
 from modelmeter.cli import app
@@ -502,3 +505,24 @@ def test_run_with_progress_is_silent_when_not_a_terminal(monkeypatch) -> None:
     console = Console(file=buf, force_terminal=False, width=100)
     cli_mod.run_with_progress(config, tasks, console)
     assert buf.getvalue() == ""
+
+
+def test_check_accepts_absolute_dataset_path(tmp_path) -> None:
+    dataset = tmp_path / "data" / "tasks.jsonl"
+    dataset.parent.mkdir()
+    dataset.write_text('{"id": "t1", "prompt": "hi"}\n', encoding="utf-8")
+    config = _write_config(tmp_path, dataset=dataset.as_posix())
+    result = runner.invoke(app, ["check", "--config", str(config)])
+    assert result.exit_code == 0, result.output
+    assert "ok" in result.output.lower()
+
+
+def test_module_entry_point_runs_the_cli() -> None:
+    completed = subprocess.run(
+        [sys.executable, "-m", "modelmeter", "version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.startswith("modelmeter ")

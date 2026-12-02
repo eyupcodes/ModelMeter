@@ -131,3 +131,8 @@ def test_load_benchmark_config_rejects_infinity_literal(tmp_path) -> None:
     )
     with pytest.raises(ValidationError, match="input_cost_per_1m"):
         load_benchmark_config(config_file)
+
+
+def test_provider_accepts_explicit_known_kind() -> None:
+    provider = ProviderConfig(**PROVIDER, kind="openai-compatible")
+    assert provider.kind == "openai-compatible"
