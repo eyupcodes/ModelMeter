@@ -229,3 +229,9 @@ def test_all_providers_failing_score_zero() -> None:
     weights = Weights(quality=0.5, latency=0.25, cost=0.25)
     ranked = compute_weighted_scores([_dead("a"), _dead("b")], weights)
     assert [s.weighted_score for s in ranked] == [0.0, 0.0]
+
+
+def test_compute_weighted_scores_empty() -> None:
+    assert (
+        compute_weighted_scores([], Weights(quality=0.5, latency=0.3, cost=0.2)) == []
+    )
