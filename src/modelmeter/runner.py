@@ -20,7 +20,10 @@ from modelmeter.scoring import (
 
 
 def _normalize(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).strip().casefold()
+    # casefold() turns the Turkish dotted capital "İ" into "i" + U+0307; drop the
+    # stray dot so "İstanbul" contains "istanbul".
+    folded = unicodedata.normalize("NFKC", text).strip().casefold()
+    return folded.replace("i\u0307", "i")
 
 
 def evaluate_quality(actual: str, expected: str | None) -> float:
@@ -28,7 +31,7 @@ def evaluate_quality(actual: str, expected: str | None) -> float:
 
     - If no expected answer is set, return 1.0 (prompt succeeded).
     - If expected is set, return 1.0 when it appears in the answer after Unicode
-      NFKC normalization and case folding, else 0.0.
+      NFKC normalization and case folding (the Turkish dotted İ counts as i), else 0.0.
     """
     if expected is None:
         return 1.0

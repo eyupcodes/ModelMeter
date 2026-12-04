@@ -190,6 +190,12 @@ def test_evaluate_quality_matches_across_unicode_normal_forms() -> None:
     assert evaluate_quality("cafe", composed) == 0.0
 
 
+def test_evaluate_quality_treats_turkish_dotted_capital_i_as_i() -> None:
+    assert evaluate_quality("Başkent İstanbul değil", "istanbul") == 1.0
+    assert evaluate_quality("istanbul", "İSTANBUL") == 1.0
+    assert evaluate_quality("Ankara", "İstanbul") == 0.0
+
+
 def test_run_benchmark_names_exception_type_when_message_is_empty(monkeypatch) -> None:
     import httpx
 
