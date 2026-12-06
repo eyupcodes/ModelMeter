@@ -526,3 +526,45 @@ def test_module_entry_point_runs_the_cli() -> None:
     )
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.startswith("modelmeter ")
+
+
+def _fail_if_provider_called(monkeypatch) -> None:
+    import modelmeter.runner as runner_mod
+
+    def boom(cfg):
+        raise AssertionError("provider must not be called")
+
+    monkeypatch.setattr(runner_mod, "get_provider_adapter", boom)
+
+
+def test_run_export_over_config_or_dataset_fails_before_providers(
+    tmp_path, monkeypatch
+) -> None:
+    _fail_if_provider_called(monkeypatch)
+    dataset = tmp_path / "tasks.jsonl"
+    dataset.write_text('{"id": "t1", "prompt": "p"}\n')
+    config = _write_config(tmp_path)
+    original_config = config.read_text()
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--json", str(config)])
+    assert result.exit_code == 1
+    assert "same file as the config" in result.output
+    assert config.read_text() == original_config
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--csv", str(dataset)])
+    assert result.exit_code == 1
+    assert "same file as the dataset" in result.output
+    assert dataset.read_text() == '{"id": "t1", "prompt": "p"}\n'
+
+
+def test_run_two_exports_at_one_path_fail_before_providers(
+    tmp_path, monkeypatch
+) -> None:
+    _fail_if_provider_called(monkeypatch)
+    (tmp_path / "tasks.jsonl").write_text('{"id": "t1", "prompt": "p"}\n')
+    cfg = str(_write_config(tmp_path))
+    out = str(tmp_path / "out.dat")
+
+    result = runner.invoke(app, ["run", "-c", cfg, "--json", out, "--csv", out])
+    assert result.exit_code == 1
+    assert "--json and --csv point at the same file" in result.output

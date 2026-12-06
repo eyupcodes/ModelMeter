@@ -194,6 +194,35 @@ def _check_export_path(path: Path | None) -> None:
     raise typer.Exit(code=1)
 
 
+def _same_file(first: Path, second: Path) -> bool:
+    if first.exists() and second.exists():
+        return os.path.samefile(first, second)
+    return first.absolute().resolve() == second.absolute().resolve()
+
+
+def _check_export_clash(
+    exports: list[tuple[str, Path | None]], inputs: list[tuple[str, Path]]
+) -> None:
+    """Exit with an error if an export would overwrite an input or another export."""
+    named = [(flag, path) for flag, path in exports if path is not None]
+    for flag, path in named:
+        for label, other in inputs:
+            if _same_file(path, other):
+                typer.secho(
+                    f"error: {flag} path {path} is the same file as the {label}",
+                    fg=typer.colors.RED,
+                )
+                raise typer.Exit(code=1)
+    for index, (flag, path) in enumerate(named):
+        for other_flag, other in named[index + 1 :]:
+            if _same_file(path, other):
+                typer.secho(
+                    f"error: {flag} and {other_flag} point at the same file: {path}",
+                    fg=typer.colors.RED,
+                )
+                raise typer.Exit(code=1)
+
+
 @app.command()
 def run(
     config: Annotated[
@@ -254,6 +283,18 @@ def run(
     except Exception as exc:  # noqa: BLE001
         typer.secho(f"error: invalid config: {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=1) from exc
+
+    dataset_path = bench_cfg.dataset
+    if not dataset_path.is_absolute():
+        dataset_path = config.parent / dataset_path
+    _check_export_clash(
+        [
+            ("--json", export_json_path),
+            ("--csv", export_csv_path),
+            ("--markdown", export_markdown_path),
+        ],
+        [("config", config), ("dataset", dataset_path)],
+    )
 
     tasks = _load_dataset(config, bench_cfg)
     _warn_missing_api_keys(bench_cfg)
