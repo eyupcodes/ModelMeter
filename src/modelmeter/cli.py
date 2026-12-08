@@ -41,6 +41,27 @@ console = Console(width=160)
 err_console = Console(stderr=True)
 
 
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"modelmeter {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show the version and exit.",
+        ),
+    ] = False,
+) -> None:
+    """Compare LLMs on quality, latency, token usage and cost."""
+
+
 def print_leaderboard(summaries: list[ProviderSummary]) -> None:
     """Render a Rich leaderboard table sorted by weighted score."""
     table = Table(title="🏆 ModelMeter Benchmark Leaderboard", header_style="bold cyan")
