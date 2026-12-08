@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `modelmeter --version` prints the installed version, like the `version` subcommand, matching the other eyupcodes CLIs (#77).
 - The package ships a PEP 561 `py.typed` marker (included in the wheel), so type checkers use its annotations in downstream projects (#71).
 - `modelmeter run --max-p95-latency-ms <ms>` exits 1 and names every provider whose p95 latency (over successful calls) is above the limit, so CI can gate on latency as well as on `--max-failure-rate` and `--min-quality` (#67).
 - `modelmeter run` shows a live per-provider progress bar on stderr while it calls the providers; it is disabled when stderr is not a terminal, so CI logs, stdout and exports are unchanged (#57).
