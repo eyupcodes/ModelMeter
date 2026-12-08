@@ -7,6 +7,7 @@ import sys
 
 from typer.testing import CliRunner
 
+from modelmeter import __version__
 from modelmeter.cli import app
 
 runner = CliRunner()
@@ -22,6 +23,18 @@ def test_cli_version() -> None:
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
     assert "modelmeter" in result.output.lower()
+
+
+def test_cli_version_flag() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"modelmeter {__version__}"
+
+
+def test_cli_version_flag_matches_subcommand() -> None:
+    flag = runner.invoke(app, ["--version"])
+    sub = runner.invoke(app, ["version"])
+    assert flag.output == sub.output
 
 
 def test_check_missing_file() -> None:
