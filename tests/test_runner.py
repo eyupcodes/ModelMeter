@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from modelmeter.config import BenchmarkConfig, ProviderConfig, Task, Weights
@@ -218,3 +220,88 @@ def test_run_benchmark_names_exception_type_when_message_is_empty(monkeypatch) -
 
     assert summary.failure_rate == 1.0
     assert summary.first_error == "ReadTimeout"
+
+
+class RendezvousProvider(BaseProvider):
+    """Succeeds only when ``parties`` calls are in flight at the same moment."""
+
+    def __init__(self, config: ProviderConfig, parties: int) -> None:
+        super().__init__(config)
+        self.barrier = threading.Barrier(parties)
+
+    def execute(self, prompt: str) -> ProviderResponse:
+        if prompt == "bad":
+            raise ConnectionError("Simulated network outage")
+        self.barrier.wait(timeout=0.5)
+        return ProviderResponse(
+            text="4", input_tokens=1, output_tokens=1, latency_ms=10.0
+        )
+
+
+def _concurrency_config(concurrency: int) -> BenchmarkConfig:
+    return BenchmarkConfig(
+        providers=[
+            ProviderConfig(name="p", base_url="https://api.example.com", model="m")
+        ],
+        dataset="fake.jsonl",
+        weights=Weights(quality=1.0, latency=0.0, cost=0.0),
+        concurrency=concurrency,
+    )
+
+
+def test_run_benchmark_overlaps_calls_when_concurrency_is_set(monkeypatch) -> None:
+    import modelmeter.runner as runner_mod
+
+    monkeypatch.setattr(
+        runner_mod,
+        "get_provider_adapter",
+        lambda cfg: RendezvousProvider(cfg, parties=3),
+    )
+    tasks = [Task(id=f"t{i}", prompt=f"p{i}", expected="4") for i in range(3)]
+    progress: list[tuple[str, int, int]] = []
+
+    (summary,) = run_benchmark(
+        _concurrency_config(3), tasks, on_progress=lambda *args: progress.append(args)
+    )
+
+    assert summary.successful_calls == 3
+    assert [done for _, done, _ in progress] == [1, 2, 3]
+    assert {total for _, _, total in progress} == {3}
+
+
+def test_run_benchmark_stays_sequential_by_default(monkeypatch) -> None:
+    import modelmeter.runner as runner_mod
+
+    monkeypatch.setattr(
+        runner_mod,
+        "get_provider_adapter",
+        lambda cfg: RendezvousProvider(cfg, parties=2),
+    )
+    tasks = [Task(id=f"t{i}", prompt=f"p{i}") for i in range(2)]
+
+    (summary,) = run_benchmark(_concurrency_config(1), tasks)
+
+    # No two calls ever overlap, so the rendezvous times out for every call.
+    assert summary.successful_calls == 0
+    assert summary.failure_rate == 1.0
+
+
+def test_run_benchmark_records_failures_with_concurrency(monkeypatch) -> None:
+    import modelmeter.runner as runner_mod
+
+    monkeypatch.setattr(
+        runner_mod,
+        "get_provider_adapter",
+        lambda cfg: RendezvousProvider(cfg, parties=2),
+    )
+    tasks = [
+        Task(id="a", prompt="ok1"),
+        Task(id="b", prompt="bad"),
+        Task(id="c", prompt="ok2"),
+    ]
+
+    (summary,) = run_benchmark(_concurrency_config(2), tasks)
+
+    assert summary.total_calls == 3
+    assert summary.successful_calls == 2
+    assert summary.first_error == "Simulated network outage"

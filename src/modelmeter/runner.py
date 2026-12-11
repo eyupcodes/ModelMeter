@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
-from modelmeter.config import BenchmarkConfig, Task
-from modelmeter.providers import get_provider_adapter
+from modelmeter.config import BenchmarkConfig, ProviderConfig, Task
+from modelmeter.providers import BaseProvider, get_provider_adapter
 from modelmeter.scoring import (
     CallResult,
     ProviderSummary,
@@ -54,6 +55,70 @@ def calculate_cost(
     return in_cost + out_cost
 
 
+def _call_provider(
+    adapter: BaseProvider, p_cfg: ProviderConfig, task: Task
+) -> CallResult:
+    """Run one task on one provider; a failure becomes a failed ``CallResult``."""
+    try:
+        resp = adapter.execute(task.prompt)
+        return CallResult(
+            task_id=task.id,
+            provider_name=p_cfg.name,
+            latency_ms=resp.latency_ms,
+            input_tokens=resp.input_tokens,
+            output_tokens=resp.output_tokens,
+            cost=calculate_cost(
+                resp.input_tokens,
+                resp.output_tokens,
+                p_cfg.input_cost_per_1m,
+                p_cfg.output_cost_per_1m,
+            ),
+            quality=evaluate_quality(resp.text, task.expected),
+            success=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - benchmark traps errors to report failure rate
+        return CallResult(
+            task_id=task.id,
+            provider_name=p_cfg.name,
+            latency_ms=0.0,
+            input_tokens=0,
+            output_tokens=0,
+            cost=0.0,
+            quality=0.0,
+            success=False,
+            # Some exceptions (e.g. httpx timeouts) have no message.
+            error=str(exc) or type(exc).__name__,
+        )
+
+
+def _run_provider(
+    config: BenchmarkConfig,
+    p_cfg: ProviderConfig,
+    tasks: list[Task],
+    on_progress: Callable[[str, int, int], None] | None,
+) -> list[CallResult]:
+    """Call one provider for every task and repeat, in task order."""
+    adapter = get_provider_adapter(p_cfg)
+    jobs = [task for _ in range(config.repeats) for task in tasks]
+    results: list[CallResult] = []
+
+    def finish(result: CallResult) -> None:
+        results.append(result)
+        if on_progress:
+            on_progress(p_cfg.name, len(results), len(jobs))
+
+    if config.concurrency == 1:
+        for task in jobs:
+            finish(_call_provider(adapter, p_cfg, task))
+    else:
+        with ThreadPoolExecutor(max_workers=config.concurrency) as pool:
+            for result in pool.map(
+                lambda task: _call_provider(adapter, p_cfg, task), jobs
+            ):
+                finish(result)
+    return results
+
+
 def run_benchmark(
     config: BenchmarkConfig,
     tasks: list[Task],
@@ -62,59 +127,15 @@ def run_benchmark(
     """Execute all tasks against all configured providers.
 
     Catches individual call failures gracefully so the benchmark continues.
+    With ``config.concurrency > 1`` up to that many calls per provider are in
+    flight at once; results are still collected in task order and ``on_progress``
+    is always called from the calling thread.
     Returns ranked ProviderSummary list sorted by weighted score.
     """
-    all_summaries: list[ProviderSummary] = []
-    total_tasks = len(tasks) * config.repeats
-
-    for p_cfg in config.providers:
-        adapter = get_provider_adapter(p_cfg)
-        p_results: list[CallResult] = []
-        completed_count = 0
-
-        for _ in range(config.repeats):
-            for task in tasks:
-                try:
-                    resp = adapter.execute(task.prompt)
-                    q = evaluate_quality(resp.text, task.expected)
-                    cost = calculate_cost(
-                        resp.input_tokens,
-                        resp.output_tokens,
-                        p_cfg.input_cost_per_1m,
-                        p_cfg.output_cost_per_1m,
-                    )
-                    p_results.append(
-                        CallResult(
-                            task_id=task.id,
-                            provider_name=p_cfg.name,
-                            latency_ms=resp.latency_ms,
-                            input_tokens=resp.input_tokens,
-                            output_tokens=resp.output_tokens,
-                            cost=cost,
-                            quality=q,
-                            success=True,
-                        )
-                    )
-                except Exception as exc:  # noqa: BLE001 - benchmark traps errors to report failure rate
-                    p_results.append(
-                        CallResult(
-                            task_id=task.id,
-                            provider_name=p_cfg.name,
-                            latency_ms=0.0,
-                            input_tokens=0,
-                            output_tokens=0,
-                            cost=0.0,
-                            quality=0.0,
-                            success=False,
-                            # Some exceptions (e.g. httpx timeouts) have no message.
-                            error=str(exc) or type(exc).__name__,
-                        )
-                    )
-                completed_count += 1
-                if on_progress:
-                    on_progress(p_cfg.name, completed_count, total_tasks)
-
-        summary = aggregate_provider_results(p_cfg.name, p_results)
-        all_summaries.append(summary)
-
+    all_summaries = [
+        aggregate_provider_results(
+            p_cfg.name, _run_provider(config, p_cfg, tasks, on_progress)
+        )
+        for p_cfg in config.providers
+    ]
     return compute_weighted_scores(all_summaries, config.weights)
