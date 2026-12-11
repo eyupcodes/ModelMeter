@@ -81,6 +81,8 @@ class BenchmarkConfig(BaseModel):
         default_factory=lambda: Weights(quality=1.0, latency=0.0, cost=0.0)
     )
     repeats: int = Field(default=1, ge=1, le=10)
+    # Requests in flight at once per provider; 1 keeps the calls strictly sequential.
+    concurrency: int = Field(default=1, ge=1, le=16)
 
     @model_validator(mode="after")
     def _unique_provider_names(self) -> BenchmarkConfig:

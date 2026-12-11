@@ -136,3 +136,27 @@ def test_load_benchmark_config_rejects_infinity_literal(tmp_path) -> None:
 def test_provider_accepts_explicit_known_kind() -> None:
     provider = ProviderConfig(**PROVIDER, kind="openai-compatible")
     assert provider.kind == "openai-compatible"
+
+
+def _benchmark_payload(**extra: object) -> dict[str, object]:
+    return {
+        "providers": [{"name": "p", "base_url": "http://x/v1", "model": "m"}],
+        "dataset": "tasks.jsonl",
+        **extra,
+    }
+
+
+def test_concurrency_defaults_to_one() -> None:
+    assert BenchmarkConfig.model_validate(_benchmark_payload()).concurrency == 1
+
+
+@pytest.mark.parametrize("value", [1, 4, 16])
+def test_concurrency_accepts_values_in_range(value: int) -> None:
+    config = BenchmarkConfig.model_validate(_benchmark_payload(concurrency=value))
+    assert config.concurrency == value
+
+
+@pytest.mark.parametrize("value", [0, -1, 17])
+def test_concurrency_rejects_values_out_of_range(value: int) -> None:
+    with pytest.raises(ValueError, match="concurrency"):
+        BenchmarkConfig.model_validate(_benchmark_payload(concurrency=value))

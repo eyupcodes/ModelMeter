@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The benchmark config accepts `concurrency` (1-16, default 1) to run up to that many requests per provider at once; results keep the task order and the default behaviour is unchanged (#79).
 - `modelmeter --version` prints the installed version, like the `version` subcommand, matching the other eyupcodes CLIs (#77).
 - The package ships a PEP 561 `py.typed` marker (included in the wheel), so type checkers use its annotations in downstream projects (#71).
 - `modelmeter run --max-p95-latency-ms <ms>` exits 1 and names every provider whose p95 latency (over successful calls) is above the limit, so CI can gate on latency as well as on `--max-failure-rate` and `--min-quality` (#67).
