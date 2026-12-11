@@ -94,9 +94,14 @@ A benchmark config is a standard JSON file (`benchmark.json`):
     "latency": 0.3,
     "cost": 0.2
   },
-  "repeats": 3
+  "repeats": 3,
+  "concurrency": 4
 }
 ```
+
+### Concurrency
+
+`concurrency` (1-16, default 1) sets how many requests per provider are in flight at once. Raise it to finish large datasets or many `repeats` sooner; results, rankings and exports keep the task order whatever the value. Parallel calls can raise each request's latency and hit provider rate limits (a `429` is retried once), so keep the default of 1 when you compare latency and use a higher value mainly for quality and cost runs.
 
 ### Local providers without an API key
 
