@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The CSV export prefixes text cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a single quote, so a provider name or an error message from an endpoint cannot run as a spreadsheet formula (#81).
+
 ### Added
 - `modelmeter --version` prints the installed version, like the `version` subcommand, matching the other eyupcodes CLIs (#77).
 - The package ships a PEP 561 `py.typed` marker (included in the wheel), so type checkers use its annotations in downstream projects (#71).
