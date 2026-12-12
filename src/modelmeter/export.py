@@ -16,8 +16,25 @@ def export_json(summaries: list[ProviderSummary], path: Path) -> None:
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _neutralise_formula(value: object) -> object:
+    """Stop a spreadsheet from running a text cell as a formula.
+
+    Cells starting with ``= + - @`` (or a tab or carriage return) are evaluated by
+    Excel and Google Sheets; a leading single quote makes them plain text.
+    """
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
 def export_csv(summaries: list[ProviderSummary], path: Path) -> None:
-    """Save summaries to a CSV file."""
+    """Save summaries to a CSV file.
+
+    Text cells that a spreadsheet would read as a formula get a leading quote.
+    """
     if not summaries:
         path.write_text("", encoding="utf-8")
         return
@@ -27,7 +44,9 @@ def export_csv(summaries: list[ProviderSummary], path: Path) -> None:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for s in summaries:
-            writer.writerow(s.model_dump())
+            writer.writerow(
+                {k: _neutralise_formula(v) for k, v in s.model_dump().items()}
+            )
 
 
 _MARKDOWN_HEADERS = (
