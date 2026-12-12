@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import json
 
+import pytest
+
 from modelmeter.export import export_csv, export_json, export_markdown
 from modelmeter.scoring import ProviderSummary
 
@@ -108,3 +110,49 @@ def test_export_markdown_empty_summaries_writes_header_only(tmp_path) -> None:
     export_markdown([], path)
 
     assert len(path.read_text(encoding="utf-8").splitlines()) == 2
+
+
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r"])
+def test_export_csv_neutralises_spreadsheet_formulas(tmp_path, prefix) -> None:
+    summaries = [
+        ProviderSummary(
+            provider_name=f'{prefix}cmd|"x"',
+            first_error=f'{prefix}HYPERLINK("http://example.test","x")',
+        )
+    ]
+
+    export_csv(summaries, tmp_path / "out.csv")
+
+    with (tmp_path / "out.csv").open(encoding="utf-8", newline="") as f:
+        row = list(csv.DictReader(f))[0]
+    assert row["provider_name"] == f"'{prefix}" + 'cmd|"x"'
+    assert row["first_error"] == f"'{prefix}" + 'HYPERLINK("http://example.test","x")'
+
+
+def test_export_csv_leaves_ordinary_text_and_numbers_alone(tmp_path) -> None:
+    summaries = [
+        ProviderSummary(
+            provider_name="gpt-4o-mini",
+            first_error="HTTP 401: bad key",
+            avg_quality=0.5,
+            weighted_score=-0.0,
+        )
+    ]
+
+    export_csv(summaries, tmp_path / "out.csv")
+
+    with (tmp_path / "out.csv").open(encoding="utf-8", newline="") as f:
+        row = list(csv.DictReader(f))[0]
+    assert row["provider_name"] == "gpt-4o-mini"
+    assert row["first_error"] == "HTTP 401: bad key"
+    assert row["avg_quality"] == "0.5"
+    assert row["weighted_score"] == "-0.0"
+
+
+def test_export_json_keeps_raw_text(tmp_path) -> None:
+    summaries = [ProviderSummary(provider_name="p", first_error="=1+1")]
+
+    export_json(summaries, tmp_path / "out.json")
+
+    loaded = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert loaded[0]["first_error"] == "=1+1"
