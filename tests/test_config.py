@@ -122,6 +122,21 @@ def test_provider_rejects_non_finite_numbers(field: str, value: float) -> None:
         ProviderConfig(**PROVIDER, **{field: value})
 
 
+@pytest.mark.parametrize(
+    "url", ["localhost:11434/v1", "ftp://x/v1", "https://", "//x/v1", "http://[bad"]
+)
+def test_provider_rejects_base_url_without_http_scheme(url: str) -> None:
+    with pytest.raises(ValidationError, match="base_url must start with http"):
+        ProviderConfig(name="p", base_url=url, model="m")
+
+
+def test_provider_strips_base_url_whitespace() -> None:
+    provider = ProviderConfig(
+        name="p", base_url=" http://localhost:11434/v1\n", model="m"
+    )
+    assert provider.base_url == "http://localhost:11434/v1"
+
+
 def test_load_benchmark_config_rejects_infinity_literal(tmp_path) -> None:
     config_file = tmp_path / "bench.json"
     config_file.write_text(
