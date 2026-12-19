@@ -581,3 +581,16 @@ def test_run_two_exports_at_one_path_fail_before_providers(
     result = runner.invoke(app, ["run", "-c", cfg, "--json", out, "--csv", out])
     assert result.exit_code == 1
     assert "--json and --csv point at the same file" in result.output
+
+
+def test_check_rejects_base_url_without_scheme(tmp_path) -> None:
+    (tmp_path / "t.jsonl").write_text('{"id": "a", "prompt": "hi"}\n', encoding="utf-8")
+    cfg = tmp_path / "c.json"
+    cfg.write_text(
+        '{"providers": [{"name": "ollama", "base_url": "localhost:11434/v1", '
+        '"model": "m"}], "dataset": "t.jsonl"}',
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["check", "--config", str(cfg)])
+    assert result.exit_code == 1
+    assert "base_url must start with http" in result.output
