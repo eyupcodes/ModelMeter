@@ -7,6 +7,7 @@ the CLI layer; the core consumes validated instances only.
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -42,6 +43,23 @@ class ProviderConfig(BaseModel):
     input_cost_per_1m: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     output_cost_per_1m: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+
+    @field_validator("base_url")
+    @classmethod
+    def _http_base_url(cls, value: str) -> str:
+        # Without a scheme (e.g. "localhost:11434/v1") every call would fail.
+        value = value.strip()
+        try:
+            parts = urlsplit(value)
+            valid = parts.scheme in {"http", "https"} and bool(parts.hostname)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError(
+                f"base_url must start with http:// or https:// and include a host, "
+                f"got {value!r}"
+            )
+        return value
 
     @field_validator("kind")
     @classmethod
