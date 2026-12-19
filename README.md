@@ -115,6 +115,8 @@ A benchmark config is a standard JSON file (`benchmark.json`):
 }
 ```
 
+`base_url` must start with `http://` or `https://` and include a host; `modelmeter check` and `run` reject values such as `localhost:11434/v1` instead of letting every call fail.
+
 ### Task Dataset (`tasks.jsonl`)
 
 Each line is a JSON object with a prompt and an optional `expected` answer:
