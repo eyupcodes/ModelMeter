@@ -594,3 +594,30 @@ def test_check_rejects_base_url_without_scheme(tmp_path) -> None:
     result = runner.invoke(app, ["check", "--config", str(cfg)])
     assert result.exit_code == 1
     assert "base_url must start with http" in result.output
+
+
+def test_check_warns_when_api_key_variable_is_blank(tmp_path, monkeypatch) -> None:
+    (tmp_path / "tasks.jsonl").write_text('{"id": "a", "prompt": "hi"}\n', "utf-8")
+    monkeypatch.setenv("K", "  \n")
+    result = runner.invoke(app, ["check", "--config", str(_write_config(tmp_path))])
+    assert result.exit_code == 0
+    assert "warning: provider 'p1': environment variable K is not set" in result.output
+
+
+def test_check_warns_when_api_key_contains_whitespace(tmp_path, monkeypatch) -> None:
+    (tmp_path / "tasks.jsonl").write_text('{"id": "a", "prompt": "hi"}\n', "utf-8")
+    monkeypatch.setenv("K", "two words")
+    result = runner.invoke(app, ["check", "--config", str(_write_config(tmp_path))])
+    assert result.exit_code == 0
+    assert "environment variable K contains whitespace or control" in result.output
+    assert "two words" not in result.output
+
+
+def test_check_is_quiet_when_api_key_only_has_a_trailing_newline(
+    tmp_path, monkeypatch
+) -> None:
+    (tmp_path / "tasks.jsonl").write_text('{"id": "a", "prompt": "hi"}\n', "utf-8")
+    monkeypatch.setenv("K", "secret\n")
+    result = runner.invoke(app, ["check", "--config", str(_write_config(tmp_path))])
+    assert result.exit_code == 0
+    assert "warning" not in result.output
