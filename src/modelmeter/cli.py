@@ -27,6 +27,7 @@ from modelmeter import __version__
 from modelmeter.config import BenchmarkConfig, Task, load_benchmark_config
 from modelmeter.dataset import load_tasks
 from modelmeter.export import export_csv, export_json, export_markdown
+from modelmeter.providers import read_api_key
 from modelmeter.runner import run_benchmark
 from modelmeter.scoring import ProviderSummary
 
@@ -163,10 +164,18 @@ def _warn_missing_api_keys(bench_cfg: BenchmarkConfig) -> None:
     """Warn (stderr, exit code unchanged) about providers whose key variable is unset."""
     for provider in bench_cfg.providers:
         env = provider.api_key_env
-        if env is not None and not os.environ.get(env):
+        if env is None:
+            continue
+        try:
+            read_api_key(env, provider.name)
+        except ValueError:
+            blank = not (os.environ.get(env) or "").strip()
+            reason = (
+                "is not set" if blank else "contains whitespace or control characters"
+            )
             typer.secho(
                 f"warning: provider {provider.name!r}: environment variable {env} "
-                "is not set; every call will fail",
+                f"{reason}; every call will fail",
                 fg=typer.colors.YELLOW,
                 err=True,
             )

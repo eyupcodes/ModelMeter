@@ -400,3 +400,57 @@ def test_http_error_detail_is_truncated(monkeypatch):
         adapter.execute("hello")
 
     assert len(str(exc.value)) < 260
+
+
+def _key_provider(monkeypatch, value: str) -> OpenAICompatibleProvider:
+    monkeypatch.setenv("KEY_VAR", value)
+    cfg = ProviderConfig(
+        name="test",
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key_env="KEY_VAR",
+    )
+    adapter = get_provider_adapter(cfg)
+    assert isinstance(adapter, OpenAICompatibleProvider)
+    return adapter
+
+
+def test_api_key_whitespace_is_stripped_before_sending(monkeypatch) -> None:
+    adapter = _key_provider(monkeypatch, "  secret-token\r\n")
+    seen: dict[str, str] = {}
+
+    def mock_post(self, url, **kwargs):
+        seen.update(kwargs["headers"])
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "4"}}]},
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", mock_post)
+    adapter.execute("hello")
+    assert seen["Authorization"] == "Bearer secret-token"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\n"])
+def test_blank_api_key_counts_as_missing(monkeypatch, value) -> None:
+    adapter = _key_provider(monkeypatch, value)
+    with pytest.raises(ValueError, match="Missing environment variable 'KEY_VAR'"):
+        adapter.execute("hello")
+
+
+@pytest.mark.parametrize("value", ["abc def", "abc\ndef", "abc\x07def"])
+def test_api_key_with_inner_whitespace_or_control_chars_is_rejected(
+    monkeypatch, value
+) -> None:
+    adapter = _key_provider(monkeypatch, value)
+
+    def no_post(self, url, **kwargs):  # pragma: no cover - must not be reached
+        raise AssertionError("request must not be sent")
+
+    monkeypatch.setattr(httpx.Client, "post", no_post)
+    with pytest.raises(ValueError) as info:
+        adapter.execute("hello")
+    message = str(info.value)
+    assert "'KEY_VAR'" in message and "'test'" in message
+    assert "abc" not in message  # the key itself is never echoed
