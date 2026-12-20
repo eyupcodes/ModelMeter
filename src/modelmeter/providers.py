@@ -120,18 +120,33 @@ def _retry_delay(retry_after: str | None) -> float:
     return delay if math.isfinite(delay) and delay >= 0 else 1.0
 
 
+def read_api_key(env_name: str, provider_name: str) -> str:
+    """Return the API key in ``env_name`` without surrounding whitespace.
+
+    Raises ``ValueError`` (never echoing the key) when the variable is unset or
+    blank, or when the key still holds whitespace or control characters that
+    cannot go into an HTTP header.
+    """
+    api_key = (os.environ.get(env_name) or "").strip()
+    if not api_key:
+        raise ValueError(
+            f"Missing environment variable {env_name!r} for provider {provider_name!r}"
+        )
+    if any(ch.isspace() or not ch.isprintable() for ch in api_key):
+        raise ValueError(
+            f"Environment variable {env_name!r} for provider {provider_name!r} "
+            "contains whitespace or control characters and is not a valid API key"
+        )
+    return api_key
+
+
 class OpenAICompatibleProvider(BaseProvider):
     """Adapter for standard OpenAI /v1/chat/completions endpoints."""
 
     def execute(self, prompt: str) -> ProviderResponse:
         headers = {"Content-Type": "application/json"}
         if self.config.api_key_env is not None:
-            api_key = os.environ.get(self.config.api_key_env)
-            if not api_key:
-                raise ValueError(
-                    f"Missing environment variable {self.config.api_key_env!r} "
-                    f"for provider {self.config.name!r}"
-                )
+            api_key = read_api_key(self.config.api_key_env, self.config.name)
             headers["Authorization"] = f"Bearer {api_key}"
 
         url = self.config.base_url.rstrip("/") + "/chat/completions"
