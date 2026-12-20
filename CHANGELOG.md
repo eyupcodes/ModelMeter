@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs the format, lint, type and test steps on Python 3.11, 3.12 and 3.13; the 3.13 classifier is added (#49).
 
 ### Fixed
+- The API key read from `api_key_env` is stripped of surrounding whitespace (such as a trailing newline) instead of failing every call with `Illegal header value`; a blank value counts as unset and a key with inner whitespace or control characters fails with an error naming the variable, and `modelmeter check`/`run` warn about both without printing the key (#85).
 - `modelmeter check` and `run` reject a provider `base_url` without an `http://` or `https://` scheme and host (such as `localhost:11434/v1`) and strip surrounding whitespace, instead of passing validation and failing every call (#83).
 - `modelmeter run` exits 1 before calling any provider when `--json`, `--csv` or `--markdown` points at the config file, the dataset or another export, instead of overwriting it with results (#75).
 - `evaluate_quality` treats the Turkish dotted capital `İ` as `i`, so an answer containing `İstanbul` matches the expected `istanbul` (and vice versa) instead of scoring 0 (#73).
