@@ -150,7 +150,7 @@ def test_provider_without_api_key_env_sends_no_authorization(monkeypatch) -> Non
     assert "Authorization" not in seen["headers"]
 
 
-def _http_sequence(monkeypatch, statuses, headers=None):
+def _http_sequence(monkeypatch, statuses, headers=None, **config):
     calls = []
     sleeps = []
     monkeypatch.setattr("modelmeter.providers.time.sleep", sleeps.append)
@@ -166,7 +166,7 @@ def _http_sequence(monkeypatch, statuses, headers=None):
 
     monkeypatch.setattr(httpx.Client, "post", mock_post)
     cfg = ProviderConfig(
-        name="test", base_url="https://example.com/v1", model="test-model"
+        name="test", base_url="https://example.com/v1", model="test-model", **config
     )
     return OpenAICompatibleProvider(cfg), calls, sleeps
 
@@ -454,3 +454,114 @@ def test_api_key_with_inner_whitespace_or_control_chars_is_rejected(
     message = str(info.value)
     assert "'KEY_VAR'" in message and "'test'" in message
     assert "abc" not in message  # the key itself is never echoed
+
+
+def test_server_errors_are_retried_with_backoff_up_to_max_retries(monkeypatch):
+    adapter, calls, sleeps = _http_sequence(monkeypatch, [503, 502, 200], max_retries=2)
+
+    assert adapter.execute("hello").text == "ok"
+    assert len(calls) == 3
+    assert sleeps == [0.5, 1.0]
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_retries_give_up_after_max_retries(monkeypatch, status):
+    adapter, calls, sleeps = _http_sequence(
+        monkeypatch, [status, status, status, 200], max_retries=2
+    )
+
+    with pytest.raises(httpx.HTTPStatusError) as exc:
+        adapter.execute("hello")
+
+    assert exc.value.response.status_code == status
+    assert len(calls) == 3
+    assert sleeps == [0.5, 1.0]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 501])
+def test_max_retries_does_not_retry_client_errors(monkeypatch, status):
+    adapter, calls, sleeps = _http_sequence(monkeypatch, [status, 200], max_retries=3)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        adapter.execute("hello")
+
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_backoff_is_capped(monkeypatch):
+    adapter, calls, sleeps = _http_sequence(
+        monkeypatch, [503] * 5 + [200], max_retries=5
+    )
+
+    assert adapter.execute("hello").text == "ok"
+    assert sleeps == [0.5, 1.0, 2.0, 4.0, 8.0]
+
+
+def test_latency_covers_only_the_attempt_that_succeeded(monkeypatch):
+    adapter, calls, sleeps = _http_sequence(monkeypatch, [503, 200], max_retries=1)
+    clock = iter([10.0, 20.0, 20.25])
+    monkeypatch.setattr("modelmeter.providers.time.perf_counter", lambda: next(clock))
+
+    assert adapter.execute("hello").latency_ms == 250.0
+
+
+def _flaky_post(monkeypatch, errors):
+    """Make ``post`` raise each error in turn, then answer 200."""
+    calls = []
+    sleeps = []
+    monkeypatch.setattr("modelmeter.providers.time.sleep", sleeps.append)
+
+    def mock_post(self, url, **kwargs):
+        calls.append(url)
+        if len(calls) <= len(errors):
+            raise errors[len(calls) - 1]("boom", request=httpx.Request("POST", url))
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "ok"}}]},
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", mock_post)
+    return calls, sleeps
+
+
+@pytest.mark.parametrize(
+    "error", [httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError]
+)
+def test_connection_errors_are_retried(monkeypatch, error):
+    calls, sleeps = _flaky_post(monkeypatch, [error])
+    cfg = ProviderConfig(
+        name="t", base_url="https://example.com/v1", model="m", max_retries=1
+    )
+
+    assert OpenAICompatibleProvider(cfg).execute("hi").text == "ok"
+    assert len(calls) == 2
+    assert sleeps == [0.5]
+
+
+def test_connection_error_is_raised_when_retries_run_out(monkeypatch):
+    calls, sleeps = _flaky_post(monkeypatch, [httpx.ConnectError] * 3)
+    cfg = ProviderConfig(
+        name="t", base_url="https://example.com/v1", model="m", max_retries=1
+    )
+
+    with pytest.raises(httpx.ConnectError):
+        OpenAICompatibleProvider(cfg).execute("hi")
+
+    assert len(calls) == 2
+    assert sleeps == [0.5]
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.ConnectTimeout])
+def test_timeouts_are_not_retried(monkeypatch, error):
+    calls, sleeps = _flaky_post(monkeypatch, [error])
+    cfg = ProviderConfig(
+        name="t", base_url="https://example.com/v1", model="m", max_retries=3
+    )
+
+    with pytest.raises(httpx.TimeoutException):
+        OpenAICompatibleProvider(cfg).execute("hi")
+
+    assert len(calls) == 1
+    assert sleeps == []

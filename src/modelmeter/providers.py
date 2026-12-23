@@ -11,6 +11,7 @@ import math
 import os
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from datetime import UTC
 from email.utils import parsedate_to_datetime
 
@@ -20,6 +21,10 @@ from pydantic import BaseModel
 from modelmeter.config import ProviderConfig
 
 _ERROR_DETAIL_CHARS = 200
+# Replies that usually mean a transient server problem, retried with max_retries.
+_RETRYABLE_STATUSES = frozenset({500, 502, 503, 504})
+_BACKOFF_BASE_SECONDS = 0.5
+_BACKOFF_MAX_SECONDS = 8.0
 
 
 class ProviderResponse(BaseModel):
@@ -140,6 +145,42 @@ def read_api_key(env_name: str, provider_name: str) -> str:
     return api_key
 
 
+def _backoff_delay(attempt: int) -> float:
+    """Exponential backoff before retry number ``attempt`` (0-based), capped."""
+    return min(_BACKOFF_BASE_SECONDS * 2.0**attempt, _BACKOFF_MAX_SECONDS)
+
+
+def _post_with_retries(
+    client: httpx.Client,
+    url: str,
+    payload: Mapping[str, object],
+    headers: Mapping[str, str],
+    max_retries: int,
+) -> tuple[httpx.Response, float]:
+    """POST, retrying 5xx replies and connection errors up to ``max_retries`` times.
+
+    Timeouts are not retried: a slow provider is a result, not a glitch. The last
+    reply (or error) is returned (or raised) once the retries are used up. The
+    second value is when the returned attempt started, so latency excludes the
+    failed attempts and the backoff before it.
+    """
+    for attempt in range(max_retries + 1):
+        last_attempt = attempt == max_retries
+        started = time.perf_counter()
+        try:
+            resp = client.post(url, json=payload, headers=headers)
+        except httpx.TimeoutException:
+            raise
+        except httpx.TransportError:
+            if last_attempt:
+                raise
+        else:
+            if last_attempt or resp.status_code not in _RETRYABLE_STATUSES:
+                return resp, started
+        time.sleep(_backoff_delay(attempt))
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 class OpenAICompatibleProvider(BaseProvider):
     """Adapter for standard OpenAI /v1/chat/completions endpoints."""
 
@@ -156,8 +197,9 @@ class OpenAICompatibleProvider(BaseProvider):
         }
 
         with httpx.Client(timeout=self.config.timeout_seconds) as client:
-            start_time = time.perf_counter()
-            resp = client.post(url, json=payload, headers=headers)
+            resp, start_time = _post_with_retries(
+                client, url, payload, headers, self.config.max_retries
+            )
             if resp.status_code == 429:
                 delay = _retry_delay(resp.headers.get("Retry-After"))
                 # Do not retry earlier than requested or block on a long cooldown.
