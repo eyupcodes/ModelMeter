@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The CSV export prefixes text cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a single quote, so a provider name or an error message from an endpoint cannot run as a spreadsheet formula (#81).
 
 ### Added
+- A provider accepts `max_retries` (0-5, default 0) to retry `500`/`502`/`503`/`504` replies and connection errors with exponential backoff before the call counts as failed; timeouts and client errors are never retried and the default behaviour is unchanged (#87).
 - The benchmark config accepts `concurrency` (1-16, default 1) to run up to that many requests per provider at once; results keep the task order and the default behaviour is unchanged (#79).
 - `modelmeter --version` prints the installed version, like the `version` subcommand, matching the other eyupcodes CLIs (#77).
 - The package ships a PEP 561 `py.typed` marker (included in the wheel), so type checkers use its annotations in downstream projects (#71).

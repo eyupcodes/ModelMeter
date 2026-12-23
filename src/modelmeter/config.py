@@ -33,6 +33,8 @@ class ProviderConfig(BaseModel):
 
     ``api_key_env`` names the environment variable holding the API key. Leave it
     out for endpoints that need no key, such as a local Ollama or vLLM server.
+    ``max_retries`` (0-5, default 0) retries a 5xx reply or a connection error
+    that many times with exponential backoff before the call counts as failed.
     """
 
     name: str = Field(min_length=1)
@@ -43,6 +45,7 @@ class ProviderConfig(BaseModel):
     input_cost_per_1m: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     output_cost_per_1m: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    max_retries: int = Field(default=0, ge=0, le=5)
 
     @field_validator("base_url")
     @classmethod

@@ -103,6 +103,14 @@ A benchmark config is a standard JSON file (`benchmark.json`):
 
 `concurrency` (1-16, default 1) sets how many requests per provider are in flight at once. Raise it to finish large datasets or many `repeats` sooner; results, rankings and exports keep the task order whatever the value. Parallel calls can raise each request's latency and hit provider rate limits (a `429` is retried once), so keep the default of 1 when you compare latency and use a higher value mainly for quality and cost runs.
 
+### Retrying transient failures
+
+A provider can set `"max_retries"` (0-5, default 0) to retry a `500`, `502`, `503` or `504` reply, or a dropped connection, before the call counts as failed. Retries wait 0.5 s, 1 s, 2 s ... (at most 8 s) and the reported latency covers only the attempt that produced the reply. Timeouts and other HTTP errors such as `400` or `401` are never retried, because they say something about the provider or the request. With the default of 0 a single `503` is a failure, which is what you want when the failure rate itself is the measurement; raise it when a flaky endpoint should not trip `--max-failure-rate`. A `429` is retried once whatever the setting.
+
+```json
+{ "name": "flaky-endpoint", "base_url": "https://example.com/v1", "model": "m", "max_retries": 2 }
+```
+
 ### Local providers without an API key
 
 `api_key_env` is optional. Leave it out for endpoints that need no key, such as [Ollama](https://ollama.com) (which serves an OpenAI-compatible API under `/v1`) or a local vLLM server; no `Authorization` header is sent:

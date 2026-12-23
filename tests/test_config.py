@@ -35,7 +35,19 @@ def test_provider_defaults() -> None:
     provider = ProviderConfig(**PROVIDER)
     assert provider.kind == "openai-compatible"
     assert provider.timeout_seconds == 30.0
+    assert provider.max_retries == 0
     assert provider.input_cost_per_1m == 0.0
+
+
+@pytest.mark.parametrize("value", [-1, 6, 1.5, "many", None])
+def test_provider_rejects_invalid_max_retries(value) -> None:
+    with pytest.raises(ValidationError):
+        ProviderConfig(**PROVIDER, max_retries=value)
+
+
+@pytest.mark.parametrize("value", [0, 1, 5])
+def test_provider_accepts_max_retries_in_range(value) -> None:
+    assert ProviderConfig(**PROVIDER, max_retries=value).max_retries == value
 
 
 def test_provider_rejects_unknown_kind() -> None:
