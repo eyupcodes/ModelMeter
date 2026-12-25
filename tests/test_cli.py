@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import pytest
 from typer.testing import CliRunner
 
 from modelmeter import __version__
@@ -621,3 +622,103 @@ def test_check_is_quiet_when_api_key_only_has_a_trailing_newline(
     result = runner.invoke(app, ["check", "--config", str(_write_config(tmp_path))])
     assert result.exit_code == 0
     assert "warning" not in result.output
+
+
+def _write_priced_config(tmp_path, out_json=None):
+    cfg = tmp_path / "priced.json"
+    cfg.write_text(
+        '{"providers": [{"name": "p1", "base_url": "http://x", "model": "m",'
+        ' "api_key_env": "K", "input_cost_per_1m": 1000000,'
+        ' "output_cost_per_1m": 1000000}], "dataset": "tasks.jsonl"}',
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def _one_task(tmp_path) -> None:
+    (tmp_path / "tasks.jsonl").write_text(
+        '{"id": "t1", "prompt": "2+2?"}\n', encoding="utf-8"
+    )
+
+
+def test_run_max_cost_per_test_fails_when_provider_is_expensive(
+    tmp_path, monkeypatch
+) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    _one_task(tmp_path)
+    cfg = _write_priced_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-cost-per-test", "1.5"]
+    )
+
+    assert result.exit_code == 1
+    assert "--max-cost-per-test" in result.output
+    assert "p1 ($2)" in result.output
+
+
+def test_run_max_cost_per_test_passes_at_limit(tmp_path, monkeypatch) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    _one_task(tmp_path)
+    cfg = _write_priced_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-cost-per-test", "2"]
+    )
+
+    assert result.exit_code == 0
+
+
+def test_run_max_cost_per_test_zero_passes_for_free_providers(
+    tmp_path, monkeypatch
+) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    _one_task(tmp_path)
+    cfg = _write_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-cost-per-test", "0"]
+    )
+
+    assert result.exit_code == 0
+
+
+def test_run_max_cost_per_test_zero_fails_on_any_paid_call(
+    tmp_path, monkeypatch
+) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    _one_task(tmp_path)
+    cfg = _write_priced_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-cost-per-test", "0"]
+    )
+
+    assert result.exit_code == 1
+
+
+def test_run_max_cost_per_test_still_writes_exports(tmp_path, monkeypatch) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    _one_task(tmp_path)
+    cfg = _write_priced_config(tmp_path)
+    out = tmp_path / "out.json"
+
+    result = runner.invoke(
+        app,
+        ["run", "--config", str(cfg), "--json", str(out)]
+        + ["--max-cost-per-test", "1"],
+    )
+
+    assert result.exit_code == 1
+    assert out.is_file()
+
+
+@pytest.mark.parametrize("bad", ["-0.1", "nan", "inf"])
+def test_run_rejects_invalid_max_cost_per_test(tmp_path, bad) -> None:
+    cfg = _write_config(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "--config", str(cfg), "--max-cost-per-test", bad]
+    )
+
+    assert result.exit_code == 2
