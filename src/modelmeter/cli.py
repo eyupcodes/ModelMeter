@@ -6,6 +6,7 @@ Core logic lives in the package modules it calls.
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Annotated
@@ -293,11 +294,22 @@ def run(
             help="Exit 1 if any provider's p95 latency in ms is above this value (> 0).",
         ),
     ] = None,
+    max_cost_per_test: Annotated[
+        float | None,
+        typer.Option(
+            "--max-cost-per-test",
+            help="Exit 1 if any provider's cost per test (USD) is above this value (>= 0).",
+        ),
+    ] = None,
 ) -> None:
     """Execute a benchmark across all configured providers and show leaderboard."""
     if max_p95_latency_ms is not None and not max_p95_latency_ms > 0:
         raise typer.BadParameter(
             "must be a number greater than 0", param_hint="--max-p95-latency-ms"
+        )
+    if max_cost_per_test is not None and not 0 <= max_cost_per_test < math.inf:
+        raise typer.BadParameter(
+            "must be a finite number >= 0", param_hint="--max-cost-per-test"
         )
 
     if not config.is_file():
@@ -390,6 +402,19 @@ def run(
             typer.secho(
                 f"error: p95 latency above --max-p95-latency-ms "
                 f"{max_p95_latency_ms:g}: {names}",
+                fg=typer.colors.RED,
+            )
+            raise typer.Exit(code=1)
+
+    if max_cost_per_test is not None:
+        costly = [s for s in summaries if s.cost_per_test > max_cost_per_test]
+        if costly:
+            names = ", ".join(
+                f"{s.provider_name} (${s.cost_per_test:g})" for s in costly
+            )
+            typer.secho(
+                f"error: cost per test above --max-cost-per-test "
+                f"{max_cost_per_test:g}: {names}",
                 fg=typer.colors.RED,
             )
             raise typer.Exit(code=1)

@@ -169,6 +169,7 @@ HTTP 429 (rate limit) responses are retried once. ModelMeter waits for `Retry-Af
 | `modelmeter run --config <file> --max-failure-rate <0..1>` | Exit 1 if any provider's failure rate is above the value (e.g. `0` fails on any failed call) |
 | `modelmeter run --config <file> --min-quality <0..1>` | Exit 1 if any provider's average quality is below the value (e.g. `0.8`), after the leaderboard and exports are written |
 | `modelmeter run --config <file> --max-p95-latency-ms <ms>` | Exit 1 if any provider's p95 latency (successful calls) is above the value in milliseconds (must be > 0) |
+| `modelmeter run --config <file> --max-cost-per-test <usd>` | Exit 1 if any provider's cost per test (USD) is above the value; `0` fails on any paid call, negative, NaN and infinite values are rejected |
 
 Export paths are checked before any provider is called: `run` exits 1 if an export would overwrite the config, the dataset or another export.
 
