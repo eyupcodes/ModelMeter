@@ -1,8 +1,9 @@
-"""Export benchmark summaries to JSON, CSV and Markdown files."""
+"""Export benchmark summaries to JSON, CSV, Markdown and HTML files."""
 
 from __future__ import annotations
 
 import csv
+import html
 import json
 import re
 from pathlib import Path
@@ -95,3 +96,56 @@ def export_markdown(summaries: list[ProviderSummary], path: Path) -> None:
         )
         lines.append("| " + " | ".join(cells) + " |")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+_HTML_STYLE = """\
+body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:72rem;padding:0 1rem;color:#1f2328}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #d0d7de;padding:.4rem .6rem;text-align:left}
+th{background:#f6f8fa}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.bar{background:#e6eaef;border-radius:3px;min-width:6rem}
+.bar span{display:block;background:#2da44e;height:.7rem;border-radius:3px}
+.err{color:#cf222e}
+"""
+
+_HTML_HEADERS = _MARKDOWN_HEADERS
+
+
+def _html_row(rank: int, s: ProviderSummary) -> str:
+    score = min(max(s.weighted_score, 0.0), 100.0)
+    error = html.escape(s.first_error) if s.first_error else ""
+    cells = (
+        f'<td class="num">{rank}</td>',
+        f"<td>{html.escape(s.provider_name)}</td>",
+        f'<td class="num">{s.weighted_score:.1f}'
+        f'<div class="bar"><span style="width:{score:.1f}%"></span></div></td>',
+        f'<td class="num">{s.avg_quality:.2f}</td>',
+        f'<td class="num">{s.failure_rate * 100:.1f}%</td>',
+        f'<td class="num">{s.p50_latency_ms:.0f}</td>',
+        f'<td class="num">{s.p95_latency_ms:.0f}</td>',
+        f'<td class="num">{s.cost_per_test:.6f}</td>',
+        f'<td class="err">{error}</td>',
+    )
+    return "<tr>" + "".join(cells) + "</tr>"
+
+
+def export_html(summaries: list[ProviderSummary], path: Path) -> None:
+    """Save the leaderboard as one self-contained HTML file, best provider first.
+
+    The page has inline CSS only (no scripts, no external requests) and every
+    provider name and error message is HTML-escaped.
+    """
+    head = "".join(f"<th>{html.escape(h)}</th>" for h in _HTML_HEADERS)
+    rows = "\n".join(_html_row(rank, s) for rank, s in enumerate(summaries, start=1))
+    document = (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        "<title>ModelMeter leaderboard</title>\n"
+        f"<style>\n{_HTML_STYLE}</style>\n</head>\n<body>\n"
+        "<h1>ModelMeter leaderboard</h1>\n"
+        f"<table>\n<thead><tr>{head}</tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>\n"
+        "</body>\n</html>\n"
+    )
+    path.write_text(document, encoding="utf-8")
