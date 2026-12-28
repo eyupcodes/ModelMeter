@@ -107,6 +107,7 @@ def test_run_end_to_end_with_exports(tmp_path, monkeypatch) -> None:
     out_json = tmp_path / "results.json"
     out_csv = tmp_path / "results.csv"
     out_md = tmp_path / "results.md"
+    out_html = tmp_path / "results.html"
 
     result = runner.invoke(
         app,
@@ -120,6 +121,8 @@ def test_run_end_to_end_with_exports(tmp_path, monkeypatch) -> None:
             str(out_csv),
             "--markdown",
             str(out_md),
+            "--html",
+            str(out_html),
         ],
     )
     assert result.exit_code == 0
@@ -130,6 +133,9 @@ def test_run_end_to_end_with_exports(tmp_path, monkeypatch) -> None:
     markdown_rows = out_md.read_text(encoding="utf-8").splitlines()
     assert markdown_rows[0].startswith("| Rank | Provider |")
     assert markdown_rows[2].startswith("| 1 | mock-p1 |")
+    page = out_html.read_text(encoding="utf-8")
+    assert page.startswith("<!DOCTYPE html>")
+    assert "<td>mock-p1</td>" in page
 
 
 def test_check_rejects_duplicate_provider_names(tmp_path) -> None:
@@ -373,6 +379,20 @@ def test_run_bad_export_path_fails_before_calling_providers(
     )
     assert result.exit_code == 1
     assert "directory does not exist" in result.output
+
+    result = runner.invoke(
+        app, ["run", "--config", cfg, "--html", str(tmp_path / "nope" / "o.html")]
+    )
+    assert result.exit_code == 1
+    assert "directory does not exist" in result.output
+
+    page = tmp_path / "same.html"
+    result = runner.invoke(
+        app,
+        ["run", "--config", cfg, "--html", str(page), "--markdown", str(page)],
+    )
+    assert result.exit_code == 1
+    assert "point at the same file" in result.output
 
 
 def test_run_export_write_error_is_reported(tmp_path, monkeypatch) -> None:
