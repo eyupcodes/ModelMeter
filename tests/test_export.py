@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from modelmeter.export import export_csv, export_json, export_markdown
+from modelmeter.export import export_csv, export_html, export_json, export_markdown
 from modelmeter.scoring import ProviderSummary
 
 
@@ -156,3 +156,51 @@ def test_export_json_keeps_raw_text(tmp_path) -> None:
 
     loaded = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     assert loaded[0]["first_error"] == "=1+1"
+
+
+def _summary(name: str, score: float, error: str | None = None) -> ProviderSummary:
+    return ProviderSummary(
+        provider_name=name,
+        total_calls=2,
+        successful_calls=1,
+        failure_rate=0.5,
+        avg_quality=0.75,
+        p50_latency_ms=120.0,
+        p95_latency_ms=180.0,
+        cost_per_test=0.0005,
+        weighted_score=score,
+        first_error=error,
+    )
+
+
+def test_export_html_lists_providers_in_given_order(tmp_path) -> None:
+    out = tmp_path / "report.html"
+    export_html([_summary("alpha", 90.0), _summary("beta", 40.0)], out)
+    page = out.read_text(encoding="utf-8")
+    assert page.startswith("<!DOCTYPE html>")
+    assert "<script" not in page
+    assert "http://" not in page and "https://" not in page
+    assert page.index("alpha") < page.index("beta")
+    assert "width:90.0%" in page and "width:40.0%" in page
+    assert "<th>First error</th>" in page
+
+
+def test_export_html_escapes_names_and_errors(tmp_path) -> None:
+    out = tmp_path / "report.html"
+    export_html(
+        [_summary("<img src=x onerror=alert(1)>", 50.0, "bad <script>x</script> & co")],
+        out,
+    )
+    page = out.read_text(encoding="utf-8")
+    assert "<img" not in page
+    assert "<script>x" not in page
+    assert "&lt;img src=x onerror=alert(1)&gt;" in page
+    assert "bad &lt;script&gt;x&lt;/script&gt; &amp; co" in page
+
+
+def test_export_html_clamps_bar_and_handles_no_providers(tmp_path) -> None:
+    out = tmp_path / "report.html"
+    export_html([_summary("over", 150.0)], out)
+    assert "width:100.0%" in out.read_text(encoding="utf-8")
+    export_html([], out)
+    assert "<tbody>\n\n</tbody>" in out.read_text(encoding="utf-8")
