@@ -55,7 +55,7 @@ export OPENAI_API_KEY="sk-..."
 export GROQ_API_KEY="gsk_..."
 export MISTRAL_API_KEY="..."
 
-modelmeter run --config examples/benchmark.example.json --json results.json --csv results.csv --markdown results.md
+modelmeter run --config examples/benchmark.example.json --json results.json --csv results.csv --markdown results.md --html results.html
 ```
 
 ---
@@ -166,6 +166,7 @@ HTTP 429 (rate limit) responses are retried once. ModelMeter waits for `Retry-Af
 | `modelmeter run --config <file> --json <out.json>` | Export full results to JSON |
 | `modelmeter run --config <file> --csv <out.csv>` | Export summary table to CSV |
 | `modelmeter run --config <file> --markdown <out.md>` | Export the leaderboard as a Markdown table (PR comments, READMEs, CI summaries) |
+| `modelmeter run --config <file> --html <out.html>` | Export the leaderboard as one self-contained HTML page (inline CSS, no scripts; share it or upload it as a CI artifact) |
 | `modelmeter run --config <file> --max-failure-rate <0..1>` | Exit 1 if any provider's failure rate is above the value (e.g. `0` fails on any failed call) |
 | `modelmeter run --config <file> --min-quality <0..1>` | Exit 1 if any provider's average quality is below the value (e.g. `0.8`), after the leaderboard and exports are written |
 | `modelmeter run --config <file> --max-p95-latency-ms <ms>` | Exit 1 if any provider's p95 latency (successful calls) is above the value in milliseconds (must be > 0) |
