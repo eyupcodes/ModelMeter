@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The README no longer claims that the `Retry-After` wait and the rejected attempt of an HTTP 429 retry are part of the measured latency; they are excluded, as implemented since #31 (#93).
+
 ### Security
 
 - The CSV export prefixes text cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a single quote, so a provider name or an error message from an endpoint cannot run as a spreadsheet formula (#81).
