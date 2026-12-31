@@ -364,19 +364,21 @@ def run(
     try:
         if export_json_path:
             export_json(summaries, export_json_path)
-            console.print(f"[dim]Exported JSON -> {export_json_path}[/]")
+            console.print(f"[dim]Exported JSON -> {escape(str(export_json_path))}[/]")
 
         if export_csv_path:
             export_csv(summaries, export_csv_path)
-            console.print(f"[dim]Exported CSV -> {export_csv_path}[/]")
+            console.print(f"[dim]Exported CSV -> {escape(str(export_csv_path))}[/]")
 
         if export_markdown_path:
             export_markdown(summaries, export_markdown_path)
-            console.print(f"[dim]Exported Markdown -> {export_markdown_path}[/]")
+            console.print(
+                f"[dim]Exported Markdown -> {escape(str(export_markdown_path))}[/]"
+            )
 
         if export_html_path:
             export_html(summaries, export_html_path)
-            console.print(f"[dim]Exported HTML -> {export_html_path}[/]")
+            console.print(f"[dim]Exported HTML -> {escape(str(export_html_path))}[/]")
     except OSError as exc:
         typer.secho(f"error: cannot write export: {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=1) from exc
