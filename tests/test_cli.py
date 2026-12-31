@@ -742,3 +742,22 @@ def test_run_rejects_invalid_max_cost_per_test(tmp_path, bad) -> None:
     )
 
     assert result.exit_code == 2
+
+
+def test_run_export_path_with_markup_is_printed_verbatim(tmp_path, monkeypatch) -> None:
+    _patch_provider(monkeypatch, fail=False)
+    (tmp_path / "tasks.jsonl").write_text('{"id": "t1", "prompt": "p"}\n')
+    base = tmp_path / "out["
+    base.mkdir()
+    args = ["run", "--config", str(_write_config(tmp_path))]
+    names = {}
+    for flag in ("json", "csv", "markdown", "html"):
+        names[flag] = base / f"x].{flag}"
+        args += [f"--{flag}", str(names[flag])]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert result.exception is None
+    flat = "".join(result.output.split())
+    for path in names.values():
+        assert path.is_file()
+        assert "".join(str(path).split()) in flat
