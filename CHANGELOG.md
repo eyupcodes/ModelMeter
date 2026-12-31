@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `modelmeter run` no longer crashes with `MarkupError` (skipping the exit-code gates) when an export path contains Rich markup such as `out[/x].json`; the `Exported ... ->` message prints the path verbatim (#97).
 - An `expected` answer written with the Turkish dotless `ı` (`ısparta`) now matches `ISPARTA` or `Isparta` in the reply, like the dotted `İ` already did; words that differ only in `ı` versus `i` are no longer told apart (#95).
 - The README no longer claims that the `Retry-After` wait and the rejected attempt of an HTTP 429 retry are part of the measured latency; they are excluded, as implemented since #31 (#93).
 
