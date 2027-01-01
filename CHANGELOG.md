@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `python -m modelmeter` is documented in the README and covered by a test (#99).
+
 ### Fixed
 
 - `modelmeter run` no longer crashes with `MarkupError` (skipping the exit-code gates) when an export path contains Rich markup such as `out[/x].json`; the `Exported ... ->` message prints the path verbatim (#97).
