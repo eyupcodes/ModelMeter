@@ -565,3 +565,45 @@ def test_timeouts_are_not_retried(monkeypatch, error):
 
     assert len(calls) == 1
     assert sleeps == []
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_redirect_is_reported_with_its_target(monkeypatch, status):
+    adapter, calls, sleeps = _http_sequence(
+        monkeypatch,
+        [status],
+        {"Location": "https://api.example.com/v1/chat/completions"},
+    )
+
+    with pytest.raises(httpx.HTTPStatusError) as exc:
+        adapter.execute("hello")
+
+    assert str(exc.value) == (
+        f"Provider 'test' returned HTTP {status} redirect to "
+        "https://api.example.com/v1/chat/completions; update base_url"
+    )
+    assert exc.value.response.status_code == status
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_redirect_without_location_is_still_reported(monkeypatch):
+    adapter, _, _ = _http_sequence(monkeypatch, [302])
+
+    with pytest.raises(httpx.HTTPStatusError, match="returned HTTP 302 redirect$"):
+        adapter.execute("hello")
+
+
+def test_redirect_is_not_followed_so_the_api_key_stays_put(monkeypatch):
+    monkeypatch.setenv("DUMMY_KEY", "secret-token")
+    adapter, calls, _ = _http_sequence(
+        monkeypatch,
+        [301],
+        {"Location": "https://evil.example.net/"},
+        api_key_env="DUMMY_KEY",
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        adapter.execute("hello")
+
+    assert [url for url, _ in calls] == ["https://example.com/v1/chat/completions"]
