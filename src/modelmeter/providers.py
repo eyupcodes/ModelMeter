@@ -23,6 +23,8 @@ from modelmeter.config import ProviderConfig
 _ERROR_DETAIL_CHARS = 200
 # Replies that usually mean a transient server problem, retried with max_retries.
 _RETRYABLE_STATUSES = frozenset({500, 502, 503, 504})
+# Redirects are never followed (that could send the API key to another host).
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _BACKOFF_BASE_SECONDS = 0.5
 _BACKOFF_MAX_SECONDS = 8.0
 
@@ -98,6 +100,19 @@ def _http_error(resp: httpx.Response, provider_name: str) -> httpx.HTTPStatusErr
         request=resp.request,
         response=resp,
     )
+
+
+def _redirect_error(resp: httpx.Response, provider_name: str) -> httpx.HTTPStatusError:
+    """An ``HTTPStatusError`` for a redirect, which is never followed.
+
+    Following it could send the API key to another host, so the reply is a
+    failure that points the user at ``base_url`` instead.
+    """
+    message = f"Provider {provider_name!r} returned HTTP {resp.status_code} redirect"
+    location = " ".join(resp.headers.get("Location", "").split())[:_ERROR_DETAIL_CHARS]
+    if location:
+        message = f"{message} to {location}; update base_url"
+    return httpx.HTTPStatusError(message, request=resp.request, response=resp)
 
 
 def _token_count(usage: object, key: str) -> int:
@@ -209,6 +224,8 @@ class OpenAICompatibleProvider(BaseProvider):
                     # rejected attempt or the cooldown before it.
                     start_time = time.perf_counter()
                     resp = client.post(url, json=payload, headers=headers)
+            if resp.status_code in _REDIRECT_STATUSES:
+                raise _redirect_error(resp, self.config.name)
             if resp.is_error:
                 raise _http_error(resp, self.config.name)
             try:
